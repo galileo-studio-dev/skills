@@ -29,6 +29,7 @@ Read by the routine skills (`running-routines` §1). Values only: process lives 
 - Base branch CI: workflow <CI Backend> (`.github/workflows/ci.yml`), required check <ci-ok>
 - Gate command (the develop gate's confirmation, minutes not hours): <bun run typecheck && bun run lint>
 - Known failures (optional): <test names that fail on the base branch in a cloud session, with the issue that tracks them>. The review routine compares the failures it reads in CI against this list
+- Suites CI does not run (optional): <commands, such as an API or end-to-end suite that only the author runs>. The review routine names them as not proven by CI
 
 ## Protected paths
 
