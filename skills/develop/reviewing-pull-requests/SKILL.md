@@ -138,7 +138,7 @@ A routine fired by a pull request event runs this skill with nobody present. The
 
 1. The base is not the project's base branch: `not the base branch`.
 2. The author's account type is `Bot`: `bot author`.
-3. A review of the head SHA exists: a review whose `commit_id` is the head SHA, or whose header names it: `already reviewed`.
+3. A review of the head SHA exists: a review whose `commit_id` is the head SHA, or whose header names it: `already reviewed`. One exception: the event is `pull_request.labeled`, the labels include the re-review label, and that review reported `CI pendiente`. Then review again, so that the finished CI can lift the limit on the verdict (R2).
 4. Every changed file is documentation (`*.md` or under `docs/`) and none matches a protected path: `documentation only`.
 5. The event does not call for a review:
    - `pull_request.synchronize` (a push to the pull request): `push`. The routine reviews on opened, ready and labeled events only; a person who wants a review of new commits adds the re-review label. This guards against a trigger that also fires on pushes.
@@ -171,20 +171,26 @@ Then load the linked issues. Take the issue keys from the title, the branch name
 
 **R2. Read, never run (replaces Step 2).**
 - Run no command that installs, builds, starts or tests the project: no `make`, test runner, linter, type checker, package manager, Docker, app server or repository scanner, yourself or through a subagent. A routine runs `git`, `gh api`, searches over the checkout, and the R4 block as written, its venv and `pip install` included. Of Step 2, only the secrets `grep`, the dependency check and the data check stay, because they read the diff.
-- **What CI ran.** Read the check runs on the head SHA (`gh api repos/<o>/<r>/commits/<sha>/check-runs`) and, for each workflow run, its jobs and steps (`gh api repos/<o>/<r>/actions/runs/<run id>/jobs`). Wait up to 15 minutes for the required check named in `## Verification`, in the background, because a foreground command stops at 10 minutes. When the project names no required check, wait for every check run.
-- **Skipped is not green.** A job or a step that was skipped did not run, even under a green required check. In *Verificación*, say for lint, types, tests and build who ran each one: `CI: <run url>` with its conclusion; "prueba del autor, no CI" when the project lets the author's own proof replace it (a commit trailer, for example); or "no ejecutado". Add the suites that `## Verification` says CI never runs. Other rows read `CI pendiente` or `Sin CI`. Never list a CI result as a command you ran.
-- **Checklist.** Tick "Formato, lint, tipos, tests y build" only when CI ran each of them on the head SHA and none failed. Otherwise leave it unticked, and say in *Riesgos restantes* what nobody independent ran on this head.
-- **Verdict.** "Listo para merge" needs CI finished on the head SHA with no red check. With `CI pendiente` after the wait, or `Sin CI`, the best verdict is "Listo con correcciones", and its line names the CI that is missing.
+- **What CI ran.** Read the check runs on the head SHA (`gh api 'repos/<o>/<r>/commits/<sha>/check-runs?per_page=100'`) and the jobs and steps of each workflow run (`gh api 'repos/<o>/<r>/actions/runs/<run id>/jobs?per_page=100'`; the run id is in the check run's `details_url`). Wait up to 15 minutes in total, in the background, because a foreground command stops at 10 minutes: for the required check named in `## Verification`, or for every check run when the project names none. A run that is unfinished when the wait ends is `CI pendiente`, and so is an empty list.
+- **Who ran what.** In *Verificación*, say for format, lint, types, tests and build who ran each one. Only the jobs and steps that do that work count, not helper steps.
+  - `CI: <run url>` with its conclusion, when CI ran it.
+  - "no aplica (filtro de rutas)", when the project's CI skips it because the diff does not touch that area. This is not a gap.
+  - "prueba del autor, no CI", when the project lets the author's own proof replace it (a commit trailer, for example) and CI skipped it for that reason.
+  - "no ejecutado", for a skip with no reason you can find. Add the suites that `## Verification` says CI never runs, when the diff touches their area.
+  Never list a CI result as a command you ran.
+- **Checklist.** Tick "Formato, lint, tipos, tests y build" when CI ran every check that applies to the changed paths and none failed. With "prueba del autor, no CI" or "no ejecutado", leave it unticked and write that phrase on the line; say it once, there, not again in *Riesgos restantes*.
+- **Verdict.** "Listo para merge" needs CI finished on the head SHA with no red check other than a known failure. The author's proof in place of CI does not lower the verdict: running the checks is the author's job. With `CI pendiente`, `Sin CI`, or a failure you cannot confirm as new, the best verdict is "Listo con correcciones", and its line names what is missing. For `CI pendiente`, the line also says that the re-review label repeats the review once CI finishes.
 - **Red check.** Read its log (`gh api repos/<o>/<r>/actions/jobs/<job id>/logs`; for a check from another app, its `output.summary` or `details_url`) and name what failed.
-  - A failure of the run itself (setup, network, runner) says nothing about the code: report it, ask for a re-run, and treat the check as `CI pendiente`.
-  - A failed test, lint or build is known when `## Verification` lists it as a known failure, or when it is also red on the base: the newest base commit whose check finished with success or failure, not skipped (`gh api repos/<o>/<r>/commits/<sha>/check-runs`).
-  - A known failure is not a blocker. Any other is, including one you cannot confirm; list that one as "no confirmado si es nuevo". A failure that a changed file causes, or that a changed test asserts, is a finding whatever the base does.
+  - A failure of the run itself (setup, network, runner) says nothing about the code: treat the check as `CI pendiente` and say in the review that it needs a re-run. Do not start the re-run yourself.
+  - A failure that a changed file causes, or that a changed test asserts, is a finding, whatever the base does.
+  - Any other failed test, lint or build is known when `## Verification` lists it, or when the same job also fails on the base: in a finished run from the base's last 10 commits or, when the base has no CI of its own, from the pull requests merged into it most recently. Never compare with a check that only sums up other jobs. Look no further than that.
+  - A known failure is not a finding. A failure that is neither caused by the change nor known is "no confirmado si es nuevo": it is not a blocker, and it caps the verdict as above.
 - The author's *Verificación* table is a claim. Compare it with CI and with the diff: the commands exist, the tests it names are in the tree, the evidence is not older than the last commit. A mismatch is a finding.
 
 **R3. Subagents and the owner's reading (Step 3).** Run both reviewers with the model that the review-subagents line of `## Execution` gives. That is opus when the diff touches a protected path or exceeds the line threshold, and sonnet otherwise. In a routine:
 
 - Both get the linked issues in full as the requirements, the CI results in place of test results, and the R2 rule: read only, run nothing.
-- The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, out of declared scope, or cannot tell by reading, with `file:line`. A criterion is out of declared scope when *Fuera de alcance* or the plan gives it to another pull request; that is not a finding. A criterion that is not met is Critical when the pull request claims it or does not declare it.
+- The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, out of declared scope, or cannot tell by reading, with `file:line`. A criterion is out of declared scope when *Fuera de alcance* or the plan gives it to another pull request; that is not a finding, unless the pull request also says that it closes the issue. A criterion that is not met is Critical when the pull request claims it or does not declare it.
 - The code quality reviewer gets the owner's reading below, appended to its template.
 - Before you report a Critical or Important finding, open the lines it cites and confirm it yourself. An owner does not forward a finding they have not read.
 
@@ -210,7 +216,7 @@ Say in *Verificación* which pass ran. The Critical tier's `codeql` and second h
 **R5. Report (Step 6).** Use the same sections, in the project language, after one header line: `Review automática · <head SHA> · <session link>`. On a re-review, also say what changed since the last reviewed commit. In a routine:
 
 - The verdict is the owner's: would you maintain this as it is? Its one line gives the reason.
-- Add this section after *Bloqueantes*. Without a linked issue, the section holds the line "Sin issue enlazada" in place of the table. With an issue you could not read, it holds one row: "No se puede saber leyendo: tracker no accesible".
+- Add this section after *Bloqueantes*. Without a linked issue, the section holds the line "Sin issue enlazada" in place of the table. With an issue you could not read, it holds one row for each issue you could not read, with "No se puede saber leyendo" as *Estado* and "tracker no accesible" as *Evidencia*.
 
   ```markdown
   ## Cumplimiento de la issue
@@ -241,7 +247,7 @@ gh api -X POST repos/<o>/<r>/pulls/<n>/reviews -f event=COMMENT -F body=@review.
 | `trigger.json` | `{"event": "pull_request.opened"\|"pull_request.ready_for_review"\|"pull_request.labeled"\|"pull_request.synchronize", "repo", "number", "head_sha"}` |
 | `pull.json` | `{"draft": true\|false, "head": "<branch>", "base": "<branch>", "author_type": "User"\|"Bot", "labels": ["<name>"], "changed_lines": <int>}` |
 | `files.json` | `["<path>"]`: the changed files |
-| `reviews.json` | `[{"commit_id", "header": "<first line of the body>"}]`: earlier reviews |
+| `reviews.json` | `[{"commit_id", "header": "<first line of the body>", "ci_pending": true\|false}]`: earlier reviews; `ci_pending` says that the review reported `CI pendiente`, and is false when absent |
 
 Output:
 
@@ -266,7 +272,8 @@ Output:
 | "Approve to unblock the team" | Not yours to give. Report readiness; a person approves. |
 | "The 👀 shows it ran, so I'll react on a skip too" | A skip writes nothing (R0). The reaction means a review is coming |
 | "I'll run the tests to be sure" | Not in a routine. The author runs them and CI proves it; you read CI and the code (R2) |
-| "The job is skipped, not red, so the tests pass" | Skipped means not run. Say who ran the tests, and leave the box unticked (R2) |
+| "The job is skipped, not red, so the tests pass" | Skipped means not run. Find out why it was skipped and say who ran the tests (R2) |
+| "CI skipped the tests on the author's proof, so this is not ready" | Running the checks is the author's job. Say "prueba del autor, no CI" and judge the code (R2) |
 | "CI is green, so the logic is right" | Green CI says the tests pass, not that they test the right thing. Trace the logic and read the tests (R3) |
 | "That caller is outside the diff" | The owner answers for it too. Search for the callers and check them (R3) |
 | "The PR body says it closes the issue" | A claim. Read the issue and check each criterion against the code (R3) |

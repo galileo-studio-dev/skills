@@ -28,7 +28,7 @@ Read the project data file before anything else: the path the routine's prompt n
 | `## Surfaces` | Optional: where a person sees each part of the product once it is deployed |
 | `## Notes` | Free text per mode and topic: `### Cloud`, `### Queue`, `### Scanner`, `### Sweep`, `### Issue`, `### Review` |
 
-Template: [`project-data-template.md`](project-data-template.md). When two repositories share a value, such as a cap that counts pull requests in both, one file holds it and the other says where. If the tracker is unreachable, send a push notification and stop.
+Template: [`project-data-template.md`](project-data-template.md). When two repositories share a value, such as a cap that counts pull requests in both, one file holds it and the other says where. If the tracker is unreachable, send a push notification and stop. A review goes on without it (`reviewing-pull-requests` R1).
 
 A routine prompt may route by payload: issue keys → `working-the-queue` with those keys; a request from a Git hosting issue or pull request (e.g. a mention) → `working-an-issue` on that request, replying in that thread, with `gh-<number>` as its key; a pull request event (a `<github-trigger-context>` with a `pull_request.*` event) → `reviewing-pull-requests`, section «In a routine»; nothing → the scheduled mode.
 
