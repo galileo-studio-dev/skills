@@ -171,20 +171,22 @@ Then load the linked issues. Take the issue keys from the title, the branch name
 
 **R2. Read, never run (replaces the Step 2 baseline).**
 - Run no command that installs, builds, starts or tests the project: no `make`, test runner, linter, type checker, package manager, Docker or app server, yourself or through a subagent. A routine runs `git`, `gh api`, searches over the checkout, and the R4 scan.
-- Take the state of the checks from the pull request's CI on the head SHA (`gh api repos/<o>/<r>/commits/<sha>/check-runs`). Wait up to 15 minutes for the required check named in `## Verification`, in the background, because a foreground command stops at 10 minutes.
-- In *Verificación*, a CI row reads `CI: <run url>` with its conclusion, `CI pendiente` or `Sin CI`. Never list a CI result as a command you ran. Tick the checklist's "Formato, lint, tipos, tests y build" only when the required check is green on the head SHA.
-- When a check is red, read its log (`gh api repos/<o>/<r>/actions/jobs/<job id>/logs`) and name the failing tests. To say whether they are new:
+- Take the state of the checks from the pull request's CI on the head SHA (`gh api repos/<o>/<r>/commits/<sha>/check-runs`). Wait up to 15 minutes for the required check named in `## Verification`, in the background, because a foreground command stops at 10 minutes. When the project names no required check, every check run on the head SHA counts: wait for all of them.
+- In *Verificación*, a CI row reads `CI: <run url>` with its conclusion, `CI pendiente` or `Sin CI`. Never list a CI result as a command you ran. Tick the checklist's "Formato, lint, tipos, tests y build" only when the required check is green on the head SHA, or, with no required check, when no check run failed and the test jobs ran.
+- A skipped job did not run: it is not green. When CI skipped the tests, for example because the project lets the author's own proof replace them, the row reads "tests: prueba del autor, no CI", the checklist item stays unticked, and *Riesgos restantes* says that nobody independent ran the tests on this head.
+- While a check is still pending after the wait, the verdict cannot be "Listo para merge".
+- When a check is red, read its log (`gh api repos/<o>/<r>/actions/jobs/<job id>/logs`; for a check from another app, its `output.summary` or `details_url`) and name the failing tests. To say whether they are new:
   1. Compare with the known failures that `## Verification` lists, if any.
-  2. Otherwise, compare with the base branch's CI on its newest commit (`gh api repos/<o>/<r>/commits/<base>/check-runs`).
+  2. Otherwise, compare with the base branch's CI on its newest commit (`gh api repos/<o>/<r>/commits/<base>/check-runs`), when the base has CI runs.
   3. Otherwise, list them in *Verificación* as "no confirmado si son nuevos", and add one line under *Riesgos restantes*.
-  A failure that a changed file causes, or that a changed test asserts, is a finding whatever the base does. A red required check with a failure that is not known is a blocker.
+  A failure that a changed file causes, or that a changed test asserts, is a finding whatever the base does. A red required check with a failure that is not known is a blocker; with no required check, so is any red check run with one.
 - The author's *Verificación* table is a claim. Compare it with CI and with the diff: the commands exist, the tests it names are in the tree, the evidence is not older than the last commit. A mismatch is a finding.
 - Step 2's secrets, dependency and data checks stay: they read the diff.
 
 **R3. Subagents and the owner's reading (Step 3).** Run both reviewers with the model that the review-subagents line of `## Execution` gives. That is opus when the diff touches a protected path or exceeds the line threshold, and sonnet otherwise. In a routine:
 
 - Both get the linked issues in full as the requirements, the CI results in place of test results, and the R2 rule: read only, run nothing.
-- The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, or cannot tell by reading, with `file:line`. A criterion that is not met is Critical.
+- The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, out of declared scope, or cannot tell by reading, with `file:line`. A criterion is out of declared scope when *Fuera de alcance* or the plan gives it to another pull request; that is not a finding. A criterion that is not met is Critical when the pull request claims it or does not declare it.
 - The code quality reviewer gets the owner's reading below, appended to its template.
 - Before you report a Critical or Important finding, open the lines it cites and confirm it yourself. An owner does not forward a finding they have not read.
 
@@ -210,7 +212,7 @@ Say in *Verificación* which pass ran. The Critical tier's `codeql` and second h
 **R5. Report (Step 6).** Use the same sections, in the project language, after one header line: `Review automática · <head SHA> · <session link>`. On a re-review, also say what changed since the last reviewed commit. In a routine:
 
 - The verdict is the owner's: would you maintain this as it is? Its one line gives the reason.
-- With a linked issue, add this section after *Bloqueantes*; without one, write "Sin issue enlazada" there.
+- Add this section after *Bloqueantes*. Without a linked issue, the section holds the line "Sin issue enlazada" in place of the table. With an issue you could not read, it holds one row: "No se puede saber leyendo: tracker no accesible".
 
   ```markdown
   ## Cumplimiento de la issue
@@ -218,7 +220,7 @@ Say in *Verificación* which pass ran. The Critical tier's `codeql` and second h
   | --- | --- | --- | --- |
   ```
 
-  *Estado* is Cumplido, Parcial, No cumplido or No se puede saber leyendo.
+  *Estado* is Cumplido, Parcial, No cumplido, Fuera de alcance declarado or No se puede saber leyendo.
 - A logic finding names the case: the input, what the code does, and what it should do.
 - *Riesgos restantes* also names the debt the change adds, and what a read cannot settle and CI does not cover, such as behaviour against real data.
 
@@ -266,6 +268,7 @@ Output:
 | "Approve to unblock the team" | Not yours to give. Report readiness; a person approves. |
 | "The 👀 shows it ran, so I'll react on a skip too" | A skip writes nothing (R0). The reaction means a review is coming |
 | "I'll run the tests to be sure" | Not in a routine. The author runs them and CI proves it; you read CI and the code (R2) |
+| "The job is skipped, not red, so the tests pass" | Skipped means not run. Say who ran the tests, and leave the box unticked (R2) |
 | "CI is green, so the logic is right" | Green CI says the tests pass, not that they test the right thing. Trace the logic and read the tests (R3) |
 | "That caller is outside the diff" | The owner answers for it too. Search for the callers and check them (R3) |
 | "The PR body says it closes the issue" | A claim. Read the issue and check each criterion against the code (R3) |
