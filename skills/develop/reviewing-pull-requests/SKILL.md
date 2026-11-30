@@ -129,6 +129,11 @@ Never `--approve`: the template reserves approval for a human. Use `--request-ch
 
 A routine fired by a pull request event runs this skill with nobody present. The session starts with a `<github-trigger-context>` message giving the event, repository, pull request number, head and base branches, and head SHA. Follow `running-routines` §1 (project data), §7 (never) and §8 (report), and these changes to the steps above. Every step not named here runs as written.
 
+**Stance: you own this code.** Review as the person who maintains this code after the merge: you fix its bugs, extend it, and answer for it when it fails at night. So the question is not "does the diff look fine?" but "do I accept this into my codebase as it is?". Two things follow:
+
+- You read, and you never run. Building, linting and testing are the author's job, and CI is the proof (R2). Your job is what CI cannot do: judge the logic, the design, the tests as written, and whether the change does what its issue asks.
+- You read past the diff. A change that is right inside the diff and wrong for a caller, a sibling module or the next change is a finding.
+
 **R0. Opt in and decide.** Read the project data. Without a `### Review` note, stop and report "review not enabled". Check, in this order, and skip at the first that applies (a skip writes nothing):
 
 1. The base is not the project's base branch: `not the base branch`.
@@ -162,17 +167,35 @@ git -C <repo> fetch origin <base>; BASE_SHA=$(git -C <repo> merge-base origin/<b
 
 When the routine has several repositories, the pull request's head is not checked out for you, so fetch it as above. `gh api` reaches only the routine's source repositories.
 
-**R2. Verify (replaces the Step 2 baseline).**
-- Run the fast command from `AGENTS.md` § Verification for each area the diff touches, plus Step 2's secrets and dependency checks.
-- Take the slow suites from the pull request's CI on the head SHA (`gh api repos/<o>/<r>/commits/<sha>/check-runs`). Wait up to 15 minutes for the required check named in `## Verification`, in the background, because a foreground command stops at 10 minutes.
-- In *Verificación*, a CI row reads `CI: <run url>` with its conclusion, or `CI pendiente`. Never list a CI result as a command you ran.
-- Run each suite once, on the head SHA. When tests fail, never run the suite again on the base to find out whether the failures are new: a second full run doubles the routine's time. Instead:
+Then load the linked issues. Take the issue keys from the title, the branch name and *Trazabilidad*, and read each one through the tracker channel that `## Tracker` names: description, acceptance criteria, and the comments that record a decision. Read only: R6 forbids any tracker write. With no linked issue, or a tracker you cannot reach, say so in the report and review against the pull request body.
+
+**R2. Read, never run (replaces the Step 2 baseline).**
+- Run no command that installs, builds, starts or tests the project: no `make`, test runner, linter, type checker, package manager, Docker or app server, yourself or through a subagent. A routine runs `git`, `gh api`, searches over the checkout, and the R4 scan.
+- Take the state of the checks from the pull request's CI on the head SHA (`gh api repos/<o>/<r>/commits/<sha>/check-runs`). Wait up to 15 minutes for the required check named in `## Verification`, in the background, because a foreground command stops at 10 minutes.
+- In *Verificación*, a CI row reads `CI: <run url>` with its conclusion, `CI pendiente` or `Sin CI`. Never list a CI result as a command you ran. Tick the checklist's "Formato, lint, tipos, tests y build" only when the required check is green on the head SHA.
+- When a check is red, read its log (`gh api repos/<o>/<r>/actions/jobs/<job id>/logs`) and name the failing tests. To say whether they are new:
   1. Compare with the known failures that `## Verification` lists, if any.
   2. Otherwise, compare with the base branch's CI on its newest commit (`gh api repos/<o>/<r>/commits/<base>/check-runs`).
-  3. Otherwise, list the failing tests in *Verificación* as "no confirmado si son nuevos", and add one line under *Riesgos restantes*.
-  A failure that a changed file causes, or that a changed test asserts, is a finding whatever the base does.
+  3. Otherwise, list them in *Verificación* as "no confirmado si son nuevos", and add one line under *Riesgos restantes*.
+  A failure that a changed file causes, or that a changed test asserts, is a finding whatever the base does. A red required check with a failure that is not known is a blocker.
+- The author's *Verificación* table is a claim. Compare it with CI and with the diff: the commands exist, the tests it names are in the tree, the evidence is not older than the last commit. A mismatch is a finding.
+- Step 2's secrets, dependency and data checks stay: they read the diff.
 
-**R3. Subagents (Step 3).** Run both reviewers with the model that the review-subagents line of `## Execution` gives. That is opus when the diff touches a protected path or exceeds the line threshold, and sonnet otherwise.
+**R3. Subagents and the owner's reading (Step 3).** Run both reviewers with the model that the review-subagents line of `## Execution` gives. That is opus when the diff touches a protected path or exceeds the line threshold, and sonnet otherwise. In a routine:
+
+- Both get the linked issues in full as the requirements, the CI results in place of test results, and the R2 rule: read only, run nothing.
+- The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, or cannot tell by reading, with `file:line`. A criterion that is not met is Critical.
+- The code quality reviewer gets the owner's reading below, appended to its template.
+- Before you report a Critical or Important finding, open the lines it cites and confirm it yourself. An owner does not forward a finding they have not read.
+
+The owner's reading:
+
+1. **Logic.** Trace each changed path with concrete inputs: the normal case, empty, null, the boundary, the error, and the repeated or concurrent call. Name the input that breaks it. Search for the callers and the callees outside the diff (`git grep`) and check that each still holds.
+2. **Fit.** The code is where the codebase expects it, follows the module's patterns, and reuses what exists instead of a second copy.
+3. **Clarity.** The next person understands it without the author: names, function size, no hidden coupling, no dead code or stray flags, and a comment where the reason is not obvious.
+4. **Tests, as written.** Each new behaviour and each acceptance criterion has a test that fails if the behaviour breaks. Tests assert outcomes, not mocks. A bug fix has its regression test. You judge this by reading the tests; a missing one is Important.
+5. **Operation.** What happens when it fails: errors, logs, timeouts, the migration and its rollback, old data, old clients, and realistic volume (a query per row, an unbounded loop or list).
+6. **Cost.** Each new dependency, abstraction, option or flag earns its keep. Say what debt the change adds, and what you would have to rewrite in six months.
 
 **R4. Security (replaces the approval in Step 4).** When the diff touches a protected path, run `semgrep` without asking, with this fixed plan; otherwise run the Prototype pass. The `semgrep.dev` registry is not reachable from cloud sessions, so the rules come from GitHub:
 
@@ -184,7 +207,20 @@ git clone -q --depth 1 https://github.com/semgrep/semgrep-rules "$SCRATCH/sr"
 
 Say in *Verificación* which pass ran. The Critical tier's `codeql` and second human reviewer are out of a routine's reach: say so under *Riesgos restantes*.
 
-**R5. Report (Step 6).** Use the same sections, in the project language, after one header line: `Review automática · <head SHA> · <session link>`. On a re-review, also say what changed since the last reviewed commit.
+**R5. Report (Step 6).** Use the same sections, in the project language, after one header line: `Review automática · <head SHA> · <session link>`. On a re-review, also say what changed since the last reviewed commit. In a routine:
+
+- The verdict is the owner's: would you maintain this as it is? Its one line gives the reason.
+- With a linked issue, add this section after *Bloqueantes*; without one, write "Sin issue enlazada" there.
+
+  ```markdown
+  ## Cumplimiento de la issue
+  | Issue | Criterio | Estado | Evidencia |
+  | --- | --- | --- | --- |
+  ```
+
+  *Estado* is Cumplido, Parcial, No cumplido or No se puede saber leyendo.
+- A logic finding names the case: the input, what the code does, and what it should do.
+- *Riesgos restantes* also names the debt the change adds, and what a read cannot settle and CI does not cover, such as behaviour against real data.
 
 **R6. Post (replaces Step 7).** Post one comment-type review through REST, without asking. ADR 0002 decision 12 allows exactly this.
 
@@ -222,14 +258,17 @@ Output:
 
 | Thought | Reality |
 | --- | --- |
-| "CI is green, so the checks pass" | CI may skip suites, run a stale commit, or not exist. Run the baseline. |
-| "The PR body says it was tested" | A claim. The *Verificación* table is filled from your commands. |
+| "CI is green, so the checks pass" | CI may skip suites, run a stale commit, or not exist. Run the baseline; in a routine, read the run and its log on the head SHA (R2). |
+| "The PR body says it was tested" | A claim. The *Verificación* table is filled from your commands, or in a routine from CI (R2). |
 | "It's a small PR" | Small diffs hide scope creep and swallowed errors as well as large ones. Both reviewers still run. |
 | "I know this code; I can skip the subagents" | Your context is the implementer's context. Independent readers find what familiarity hides. |
 | "No findings, LGTM" | State the residual risk, or the review is incomplete. |
 | "Approve to unblock the team" | Not yours to give. Report readiness; a person approves. |
 | "The 👀 shows it ran, so I'll react on a skip too" | A skip writes nothing (R0). The reaction means a review is coming |
-| "Tests fail; I'll run the suite on the base to see if they are new" | One run per suite. Compare with the known failures or the base's CI (R2) |
+| "I'll run the tests to be sure" | Not in a routine. The author runs them and CI proves it; you read CI and the code (R2) |
+| "CI is green, so the logic is right" | Green CI says the tests pass, not that they test the right thing. Trace the logic and read the tests (R3) |
+| "That caller is outside the diff" | The owner answers for it too. Search for the callers and check them (R3) |
+| "The PR body says it closes the issue" | A claim. Read the issue and check each criterion against the code (R3) |
 | "A routine found a Critical, so it should request changes" | A routine only comments (R6). The verdict line already blocks; the person decides |
 
 ## Credits
