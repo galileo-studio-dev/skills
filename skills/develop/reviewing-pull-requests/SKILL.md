@@ -61,6 +61,8 @@ Give each reviewer exactly what §9.6 of the guide requires: spec, plan, diff ra
 
 Run both even when the first comes back clean; they look for different things.
 
+**Contract check, by you.** Do it after both reviewers report, when the changed code files fall in two or more layers (an API and a web client, a service and its consumer). List each interface between the layers that the diff changes or relies on: an endpoint, a payload or response field, a response model or serializer, an event, a shared type, a cache key. For each one, open the code and compare what one side sends with what the other side reads, including every serializer, response model or cache between them. A mismatch is a finding: name the interface, what one side sends, and what the other reads. Each side can be right on its own, so do not leave this check to the reviewers. In *Verificación*, add one row that says the contract check ran and how many interfaces it compared.
+
 ## Step 4: Security pass by tier
 
 | Tier | Pass |
@@ -194,6 +196,7 @@ Then load the linked issues. Take the issue keys from the title, the branch name
 - The spec reviewer answers for each acceptance criterion of each linked issue: met, partly met, not met, out of declared scope, or cannot tell by reading, with `file:line`. A criterion is out of declared scope when *Fuera de alcance* or the plan gives it to another pull request; that is not a finding, unless the pull request also says that it closes the issue. A criterion that is not met is Critical when the pull request claims it or does not declare it.
 - The code quality reviewer gets the owner's reading below, appended to its template.
 - Before you report a Critical or Important finding, open the lines it cites and confirm it yourself. An owner does not forward a finding they have not read.
+- The contract check of Step 3 is yours and runs by reading, after both reviewers report and before you consolidate.
 
 The owner's reading:
 
@@ -227,6 +230,7 @@ Say in *Verificación* which pass ran. The Critical tier's `codeql` and second h
 
   *Estado* is Cumplido, Parcial, No cumplido, Fuera de alcance declarado or No se puede saber leyendo.
 - A logic finding names the case: the input, what the code does, and what it should do.
+- Report at most three Minor findings, and say in one line how many you left out and what they were about.
 - *Riesgos restantes* also names the debt the change adds, and what a read cannot settle and CI does not cover, such as behaviour against real data.
 
 **R6. Post (replaces Step 7).** Post one comment-type review through REST, without asking. ADR 0002 decision 12 allows exactly this.
@@ -277,6 +281,7 @@ Output:
 | "CI skipped the tests on the author's proof, so this is not ready" | Running the checks is the author's job. Say "prueba del autor, no CI" and judge the code (R2) |
 | "CI is green, so the logic is right" | Green CI says the tests pass, not that they test the right thing. Trace the logic and read the tests (R3) |
 | "That caller is outside the diff" | The owner answers for it too. Search for the callers and check them (R3) |
+| "Each side of the change is right" | A field that one layer reads and the other never sends is wrong in neither file. Compare both sides of each interface (Step 3) |
 | "The PR body says it closes the issue" | A claim. Read the issue and check each criterion against the code (R3) |
 | "A routine found a Critical, so it should request changes" | A routine only comments (R6). The verdict line already blocks; the person decides |
 
