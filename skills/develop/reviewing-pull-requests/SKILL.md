@@ -230,7 +230,7 @@ Say in *Verificación* which pass ran. The Critical tier's `codeql` and second h
 
   *Estado* is Cumplido, Parcial, No cumplido, Fuera de alcance declarado or No se puede saber leyendo.
 - A logic finding names the case: the input, what the code does, and what it should do.
-- Report at most three Minor findings, and say in one line how many you left out and what they were about.
+- Report at most three Minor findings. For the others, add one line under the table with their number and their topics; do not list them one by one.
 - *Riesgos restantes* also names the debt the change adds, and what a read cannot settle and CI does not cover, such as behaviour against real data.
 
 **R6. Post (replaces Step 7).** Post one comment-type review through REST, without asking. ADR 0002 decision 12 allows exactly this.
