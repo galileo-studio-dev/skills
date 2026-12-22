@@ -84,6 +84,55 @@ ran() { rm -f "$tmp/ran"; PATH="$tmp/bin:$PATH" verify "$(mk PostToolUse '' Agen
 [ -z "$(decision gate.sh '{"tool_input":{"command":"git diff --stat main..HEAD"}}')" ] && ok "gate silent for git diff" || bad "gate: git diff should be silent"
 [ "$(decision gate.sh '{"tool_input":{"command":"gh issue create --label follow-up --title x"}}')" = "ask" ] && ok "gate asks for gh issue create" || bad "gate: gh issue create should ask"
 [ -z "$(decision gate.sh '{"tool_input":{"command":"gh issue list --search \"followup-key: a:b:c\""}}')" ] && ok "gate silent for gh issue list" || bad "gate: gh issue list should be silent"
+gate_in() { jq -cn --arg c "$1" '{tool_input:{command:$c}}'; }
+asks()   { [ "$(decision gate.sh "$(gate_in "$1")")" = "ask" ] && ok "gate asks for: $1" || bad "gate: should ask for: $1"; }
+silent() { [ -z "$(decision gate.sh "$(gate_in "$1")")" ] && ok "gate silent for: $1" || bad "gate: should be silent for: $1"; }
+# the same command, written another way
+asks 'git -C . push origin main'
+asks 'git -C "/tmp/my repo" -c user.name="A B" --no-pager push'
+asks 'X=1 git push'
+asks 'GIT_SSH_COMMAND="ssh -i key" git push'
+asks 'env X=1 git push'
+asks "bash -c 'git push origin main'"
+asks 'bash -lc "X=1 git push"'
+asks '(git push)'
+asks 'out=$(git push 2>&1)'
+asks 'if true; then git push; fi'
+asks 'timeout 60 git push'
+asks 'xargs -n 1 git push origin --delete'
+asks '/usr/bin/git push'
+asks $'cd app\ngit push'
+asks $'git \\\n  push'
+asks $'echo a\\\\\ngit push'
+asks $'# a comment does not continue \\\ngit push'
+asks 'case $x in y) git push;; esac'
+asks 'f() { git push; }; f'
+asks 'cat <(git push 2>&1)'
+asks '"git" pu""sh'
+asks 'git p\ush'
+asks 'git reset HEAD~1 --hard'
+asks 'gh -R org/repo pr merge 5'
+asks 'terraform -chdir=infra apply tfplan'
+asks 'kubectl -n prod delete pod x'
+asks 'npm --prefix web publish'
+asks 'npx supabase db push'
+# only mentioned, or a read
+silent 'echo git push'
+silent 'git commit -m "gate: ask for git push"'
+silent 'git log --grep "git push"'
+silent 'git stash push -m wip'
+silent 'git -C app stash push'
+silent 'gh -R org/repo pr view 5'
+silent 'terraform -chdir=infra plan'
+silent 'kubectl -n prod get pods'
+silent 'npm run build'
+# a gate that cannot read the command must not let it through
+[ "$(decision gate.sh 'not json')" = "ask" ] && ok "gate asks when it cannot read the command" || bad "gate: unreadable input should ask"
+mkdir "$tmp/nojq"; for b in bash cat grep sed; do ln -s "$(type -P $b)" "$tmp/nojq/$b"; done
+nojq() { gate_in "$1" | PATH="$tmp/nojq" "$H/gate.sh" | jq -r '.hookSpecificOutput.permissionDecision'; }
+[ "$(nojq 'git push')" = "ask" ] && [ -z "$(nojq 'git status')" ] && ok "gate works without jq" || bad "gate: without jq, git push should ask and git status should be silent"
+rm "$tmp/nojq/sed"; [ "$(nojq 'git push')" = "ask" ] && ok "gate asks when a tool it needs is missing" || bad "gate: without sed, git push should ask"
+jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | contains("gate.sh")) | .onFailure] == ["block"]' "$H/hooks.json" >/dev/null && ok "a gate that fails to run blocks the command" || bad "gate: hooks.json should set onFailure to block"
 [ "$(decision readonly.sh '{"agent_type":"delivery:reviewer","tool_input":{"command":"git commit -m x"}}')" = "deny" ] && ok "readonly denies the reviewer a commit" || bad "readonly: reviewer commit should be denied"
 [ "$(decision readonly.sh '{"agent_type":"delivery:reviewer","tool_input":{"command":"sed -i s/a/b/ f.py"}}')" = "deny" ] && ok "readonly denies the reviewer sed -i" || bad "readonly: reviewer sed -i should be denied"
 [ -z "$(decision readonly.sh '{"agent_type":"delivery:reviewer","tool_input":{"command":"git diff BASE..HEAD"}}')" ] && ok "readonly allows the reviewer git diff" || bad "readonly: reviewer git diff should pass"
