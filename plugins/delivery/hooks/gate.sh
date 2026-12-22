@@ -16,8 +16,9 @@ ask() {
 input=$(cat)
 json_command='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 [[ $input =~ $json_command ]] || ask "could not be checked"
-# Undo the JSON escapes; a backslash at the end of a line joins it to the next.
-cmd=$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/\\\\\\n/ /g; s/\\"/"/g') || ask "could not be checked"
+# Undo the JSON escapes and print the command the three ways the shell may read
+# it: as written, with continued lines joined, and without quotes or backslashes.
+cmd=$(printf '%s\n' "${BASH_REMATCH[1]}" | sed -e 's/\\"/"/g;p' -e 's/\\\\\\n/ /g;p' -e "s/\\\\\\\\//g;s/[\"']//g") || ask "could not be checked"
 cmd=$(printf '%b' "$cmd")
 
 sp='[[:space:]]+'
@@ -29,7 +30,7 @@ path="([^[:space:];&|\"']*/)?"
 keyword="([({!]|(then|do|else|elif|if|while|until)[[:space:]])[[:space:]]*"
 assignment="[A-Za-z_][A-Za-z0-9_]*=(${word})?${sp}"
 wrapper="${path}(sudo|env|command|exec|eval|nohup|time|nice|timeout|xargs|(ba|z|da)?sh|npx|bunx|uvx|uv${sp}run|(npm|pnpm|yarn)${sp}(exec|dlx)|python3?${sp}-m)${opts}${sp}([0-9][^[:space:]]*${sp})?[\"']?"
-before="(^|[;&|]|[$][(])[[:space:]]*(${keyword}|${assignment}|${wrapper})*${path}"
+before="(^|[;&|)]|[<>$][(])[[:space:]]*(${keyword}|${assignment}|${wrapper})*${path}"
 gated="(git${opts}${sp}(push|reset${sp}([^;&|]*[[:space:]])?--hard|clean${sp}-[a-zA-Z]*f|branch${sp}-D)|gh${opts}${sp}(pr${sp}(create|merge|review)|issue${sp}(create|edit|close|reopen|comment|delete|transfer|lock|unlock|pin|unpin)|release)|terraform${opts}${sp}(apply|destroy|import|refresh|force-unlock|state${sp}(mv|rm|push))|kubectl${opts}${sp}(apply|delete|rollout)|docker${opts}${sp}push|(npm|pnpm|yarn)${opts}${sp}publish|twine${opts}${sp}upload|supabase${opts}${sp}db${sp}push)"
 
 printf '%s' "$cmd" | grep -qE "${before}${gated}"
