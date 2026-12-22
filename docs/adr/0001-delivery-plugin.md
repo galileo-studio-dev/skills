@@ -30,12 +30,13 @@ Planning stages (explore, specify, plan) are not orchestrated yet. Rule of two: 
 
 - Roles become enforceable: the Reviewer's tool list and Bash guard, and the Worker's stop hook, hold regardless of prompt quality.
 - Cost rises: each slice costs a Worker, a Reviewer, and the Reviewer's two sub-reviewers. Step 0 routes bounded tasks to a single slice; the loop is for multi-file work.
-- The plugin depends on the catalog skills being installed (it preloads them by name) and on `jq` for the hooks.
+- The plugin depends on the catalog skills being installed (it preloads them by name) and on `jq` for `readonly.sh` and `verify.sh`.
 - The catalog gains a `plugins/` directory, a marketplace manifest, and one more skill to keep in the README and the guide's §18 map.
 
 ## Risks
 
-- Hook portability: the scripts assume `bash` and `jq`; `verify.sh` runs the brief's backticked `Verification command`, or detects the runner (`scripts/verify`, `make verify`, bun/npm, `uv run pytest`, pytest/unittest, go, cargo) in the nearest project above each changed file. It allows the stop, with a warning, when it finds none or when the command cannot start (exit 126/127, a configuration error rather than a red tree), and it skips `Agent` results that carry no handoff, such as background launches.
+- `gate.sh` reads the command's text, so it is a prompt and not a boundary: a script that pushes gets past it. Branch protection on the remote is the limit that holds. When it cannot read or check a command it asks, and when it cannot run at all `onFailure: block` stops the command.
+- Hook portability: `readonly.sh` and `verify.sh` assume `bash` and `jq`; `gate.sh` needs only `bash`, `grep` and `sed`. `verify.sh` runs the brief's backticked `Verification command`, or detects the runner (`scripts/verify`, `make verify`, bun/npm, `uv run pytest`, pytest/unittest, go, cargo) in the nearest project above each changed file. It allows the stop, with a warning, when it finds none or when the command cannot start (exit 126/127, a configuration error rather than a red tree), and it skips `Agent` results that carry no handoff, such as background launches.
 - A Worker that cannot reach green could loop against the gate; Claude Code caps repeated blocks, and the Worker is instructed to save a patch, restore the tree, and report `blocked`.
 - The documentation describes `SubagentStop` as informational (exit 2 not honored). On Claude Code 2.1.273 it does block, which the probe below shows; the `PostToolUse` handoff gate is the layer that holds if that changes.
 - The Reviewer does both review passes itself and has no Agent tool: in the pilot, a Reviewer that dispatched sub-reviewers ended its turn before they returned. This also keeps every review command under the read-only guard.
